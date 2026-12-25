@@ -1,0 +1,57 @@
+name: Quietfeed
+options:
+  bundleIdPrefix: com.quietfeed
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  Quietfeed:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.quietfeed.app
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: Generated/Info.plist
+      properties:
+        CFBundleDisplayName: Quietfeed
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        NSCameraUsageDescription: Lets you take photos and videos to upload to a site.
+        NSMicrophoneUsageDescription: Lets you record sound for videos, voice messages and calls on a site.
+        NSPhotoLibraryUsageDescription: Lets you choose photos and videos to upload to a site.
+        NSPhotoLibraryAddUsageDescription: Lets you save photos from a site.
+        CFBundleURLTypes:
+          - CFBundleURLName: com.quietfeed.app
+            CFBundleURLSchemes: [quietfeed]
+  QuietfeedTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+    dependencies:
+      - target: Quietfeed
+schemes:
+  Quietfeed:
+    build:
+      targets:
+        Quietfeed: all
+        QuietfeedTests: [test]
+    test:
+      targets: [QuietfeedTests]
