@@ -1,0 +1,58 @@
+name: Build
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - run: which xcodegen || brew install xcodegen
+      - run: xcodegen generate
+      - name: Run tests in the iPhone simulator
+        run: |
+          set -o pipefail
+          ID=$(xcrun simctl list devices available | grep -m1 -E '^ +iPhone' | grep -oE '[0-9A-F-]{36}')
+          xcodebuild test -project Quietfeed.xcodeproj -scheme Quietfeed \
+            -destination "platform=iOS Simulator,id=$ID" CODE_SIGNING_ALLOWED=NO \
+            | grep -E "error:|warning: .*Sources/|Test Case|Executed|FAILED|SUCCEEDED"
+
+  build:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - run: which xcodegen || brew install xcodegen
+      - run: xcodegen generate
+      - name: Build without signing
+        run: |
+          xcodebuild build -project Quietfeed.xcodeproj -target Quietfeed \
+            -configuration Release -sdk iphoneos SYMROOT="$PWD/build" \
+            CODE_SIGNING_ALLOWED=NO -quiet
+      - name: Check the app
+        run: |
+          APP=build/Release-iphoneos/Quietfeed.app
+          test -f "$APP/universal.js"
+          test -f "$APP/sites.js"
+          test -d "$APP/Metadata.appintents"
+          lipo -info "$APP/Quietfeed"
+          plutil -p "$APP/Info.plist" | grep -E "UsageDescription|quietfeed|MinimumOSVersion"
+      - name: Package Quietfeed.ipa
+        run: |
+          mkdir Payload
+          cp -R build/Release-iphoneos/Quietfeed.app Payload/
+          zip -qry Quietfeed.ipa Payload
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Quietfeed
+          path: Quietfeed.ipa
+          if-no-files-found: error
