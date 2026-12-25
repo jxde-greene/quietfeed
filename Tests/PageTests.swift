@@ -63,13 +63,7 @@ final class PageTests: XCTestCase, WKNavigationDelegate, WKScriptMessageHandler 
             case .failure(let error): XCTFail("\(error)")
             }
             done.fulfill()
-        }} or die "js";
-s{    /// A finger swipe on}{    /// A finger swipe on} ;
-s{touch('touchend', 300);
-        })(); true
-        """)}{touch('touchend', 300);
-        })(); true
-        """, in: WebController.world)
+        }
         wait(for: [done], timeout: 10)
         return out
     }
@@ -88,7 +82,7 @@ s{touch('touchend', 300);
           s.scrollTop += \(pixels);
           touch('touchend', 300);
         })(); true
-        """)
+        """, in: WebController.world)
         pause(0.8)
     }
 
@@ -114,7 +108,7 @@ s{touch('touchend', 300);
 
     func testIgnoresScrollingThePageDoesItself() {
         open(tall, at: "https://example.com/")
-        js("window.scrollTo(0, 5000)")
+        js("window.scrollTo(0, 5000); true")
         pause(0.8)
         XCTAssertEqual(screens, 0)
     }
@@ -124,7 +118,7 @@ s{touch('touchend', 300);
         js("t.value = 'line\\n'.repeat(500); true")
         swipe(800, scroller: "t", target: "t")
         XCTAssertEqual(screens, 0)
-        js("history.pushState({}, '', '/direct/t/123/')")
+        js("history.pushState({}, '', '/direct/t/123/'); true")
         swipe(800)
         XCTAssertEqual(screens, 0)
     }
@@ -162,17 +156,17 @@ s{touch('touchend', 300);
 
     func testNoticesAddressChangesWithoutReload() {
         open("hi", at: "https://www.instagram.com/direct/inbox/", site: "instagram")
-        js("history.pushState({}, '', '/reels/')")
+        js("history.pushState({}, '', '/reels/'); true")
         pause(0.8)
         XCTAssertEqual(requested, ["https://www.instagram.com/"])
     }
 
     func testSameReelUnderBothAddressesDoesNotLoop() {
         open("hi", at: "https://www.instagram.com/reel/DhNspMByB-v/", site: "instagram")
-        js("history.replaceState({}, '', '/reels/DhNspMByB-v/')")
+        js("history.replaceState({}, '', '/reels/DhNspMByB-v/'); true")
         pause(0.8)
         XCTAssertEqual(requested, [])
-        js("history.pushState({}, '', '/reels/AAAAAAAAAAA/')")
+        js("history.pushState({}, '', '/reels/AAAAAAAAAAA/'); true")
         pause(0.8)
         XCTAssertEqual(requested, ["https://www.instagram.com/"])
     }
@@ -200,7 +194,7 @@ s{touch('touchend', 300);
 
     func testTappingAShortOpensANormalVideo() {
         open("<a id=s href='/shorts/wkLjwXkvDdE'>short</a>", at: "https://m.youtube.com/results", site: "youtube")
-        js("s.click()")
+        js("s.click(); true")
         pause(0.8)
         XCTAssertEqual(requested, ["https://m.youtube.com/watch?v=wkLjwXkvDdE"])
     }
@@ -212,10 +206,10 @@ s{touch('touchend', 300);
     func testHomeFeedHidesOnlyOnHome() {
         open("<shreddit-feed>x</shreddit-feed>", at: "https://www.reddit.com/", site: "reddit")
         XCTAssertTrue(isHidden("shreddit-feed"))
-        js("history.pushState({}, '', '/r/AskReddit/')")
+        js("history.pushState({}, '', '/r/AskReddit/'); true")
         pause(0.5)
         XCTAssertFalse(isHidden("shreddit-feed"))
-        js("history.pushState({}, '', '/r/popular/')")
+        js("history.pushState({}, '', '/r/popular/'); true")
         pause(0.5)
         XCTAssertTrue(isHidden("shreddit-feed"))
     }
@@ -228,7 +222,7 @@ s{touch('touchend', 300);
     func testInstagramLoginStaysVisibleButPostsDoNot() {
         open("<main><article id=login><a href='/accounts/login/'>Log in</a></article></main>", at: "https://www.instagram.com/", site: "instagram")
         XCTAssertFalse(isHidden("#login"))
-        js("document.querySelector('main').insertAdjacentHTML('beforeend', '<article id=post><a href=\"/p/abc/\">x</a></article>')")
+        js("document.querySelector('main').insertAdjacentHTML('beforeend', '<article id=post><a href=\"/p/abc/\">x</a></article>'); true")
         XCTAssertTrue(isHidden("#post"))
         XCTAssertFalse(isHidden("#login"))
     }
