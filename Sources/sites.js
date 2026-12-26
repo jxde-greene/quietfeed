@@ -8,7 +8,8 @@
 //   always               CSS applied on every page of the site
 //   route(to, from, how) what to do with an address. Return null to allow it,
 //                        'block' to go to the front page, or a new address.
-//   lockSwipe(path)      true where a full-screen video must not lead to more
+//   lockSwipe(path)      where a video must not lead to more: 'always', 'video' (only
+//                        while one is open), or '' for never
 //   items                the posts or listings to check for NSFW words
 //
 // `to` and `from` look like { path: '/watch', query: 'v=123' }. `from` is null
@@ -69,7 +70,8 @@ var QFSites = (function () {
       var before = from ? reelID(from.path) : null;
       return before && before !== id ? 'block' : null;
     },
-    lockSwipe: function (path) { return reelID(path) !== null; },
+    // Reels sent in a chat can open without the address changing.
+    lockSwipe: function (path) { return reelID(path) ? 'always' : /^\/direct(\/|$)/.test(path) ? 'video' : ''; },
     items: 'main article'
   };
 
@@ -180,7 +182,7 @@ var QFSites = (function () {
     var site = SITES[siteID];
     var to = parse(url);
     if (!site || !to) return '';
-    return '[data-qf-adult] { display: none !important; }' + (site.always || '') + (hideHome && site.isHome && site.isHome(to) ? site.homeCSS : '');
+    return '[data-qf-adult] { display: none !important; } [data-qf-still] { overflow-y: hidden !important; }' + (site.always || '') + (hideHome && site.isHome && site.isHome(to) ? site.homeCSS : '');
   }
 
   return { SITES: SITES, redirect: redirect, cssFor: cssFor, isAdult: isAdult, hasAdultWords: hasAdultWords };
@@ -236,6 +238,7 @@ var QFSites = (function () {
     }
     applyCSS();
     hideAdultItems();
+    holdStill();
   }
 
   // Catch taps on blocked links before the page reacts to them.
@@ -250,23 +253,72 @@ var QFSites = (function () {
   }
 
   // A shared video opens alone: stop the swipe that would load the next one.
-  // Comments and other panels on top of it still scroll. Some sites move videos
-  // with their own touch code, so the page must not see the swipe at all.
-  var swipeLocked = null; // null until the first move of each touch decides
+  // Comments and other panels on top of it still scroll.
+  // This works in two ways. Some sites move videos with their own touch code, so
+  // the page doesn't get to see the swipe. Others use a scrolling box, so that
+  // box is held still.
+
+  function scrolls(e) {
+    return e.scrollHeight > e.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(e).overflowY);
+  }
+  function snaps(e) { return /^(y|both|block)/.test(getComputedStyle(e).scrollSnapType); }
+
+  // The video being watched, as opposed to a small preview in a chat.
+  function watchedVideo() {
+    var videos = document.querySelectorAll('video');
+    for (var i = 0; i < videos.length; i++) {
+      var r = videos[i].getBoundingClientRect();
+      var middle = window.innerHeight / 2;
+      if (r.width < window.innerWidth * 0.75 || r.top > middle || r.bottom < middle) continue;
+      if (r.height >= window.innerHeight * 0.5) return videos[i];
+      // A wide video is short, but its box still snaps from one to the next.
+      for (var e = videos[i].parentElement; e; e = e.parentElement) if (snaps(e)) return videos[i];
+    }
+    return null;
+  }
+
+  // 'always' on a video's own page, 'video' where one can open on top of the
+  // page (such as a chat), or '' where swiping is fine.
+  function lockMode() {
+    var site = QFSites.SITES[config.site];
+    var mode = site && site.lockSwipe ? site.lockSwipe(location.pathname) : '';
+    return mode === 'video' && !watchedVideo() ? '' : mode;
+  }
+
+  // A box of videos, or of full-screen covers whose videos haven't loaded yet.
+  function isVideoFeed(box) {
+    if (snaps(box) || box.querySelector('video')) return true;
+    return Array.prototype.some.call(box.querySelectorAll('img'), function (img) {
+      return img.getBoundingClientRect().height >= window.innerHeight * 0.75;
+    });
+  }
 
   function shouldLock(target) {
-    var site = QFSites.SITES[config.site];
-    if (!site || !site.lockSwipe || !site.lockSwipe(location.pathname)) return false;
-    var video = window.QFUniversal && QFUniversal.fullScreenVideo();
-    if (!video) return false;
-    for (var e = target; e && e.nodeType === 1 && !e.contains(video); e = e.parentElement) {
-      if (e.scrollHeight > e.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(e).overflowY)) return false;
+    if (!lockMode()) return false;
+    for (var e = target; e && e.nodeType === 1 && e !== document.body; e = e.parentElement) {
+      if (scrolls(e) && !isVideoFeed(e)) return false;
     }
     return true;
   }
 
+  function holdStill() {
+    var video = lockMode() ? watchedVideo() : null;
+    document.querySelectorAll('[data-qf-still]').forEach(function (e) {
+      if (!video || !e.contains(video)) e.removeAttribute('data-qf-still');
+    });
+    for (var e = video && video.parentElement; e; e = e.parentElement) {
+      if (scrolls(e)) e.setAttribute('data-qf-still', '');
+    }
+  }
+
+  var swipeLocked = null; // null until the first move of each touch decides
+
   function onTouch(event) {
-    if (event.type === 'pointerdown') { swipeLocked = null; return; }
+    if (event.type === 'pointerdown' || (event.type === 'touchstart' && event.touches && event.touches.length === 1)) {
+      swipeLocked = null;
+      holdStill();
+      return;
+    }
     if (/move/.test(event.type) && swipeLocked === null) swipeLocked = shouldLock(event.target);
     if (!swipeLocked) return;
     if (event.cancelable) event.preventDefault();
@@ -275,7 +327,7 @@ var QFSites = (function () {
 
   window.addEventListener('click', onClick, true);
   // Each finger movement arrives as a pointer event and as a touch event.
-  ['pointerdown', 'pointermove', 'pointerup', 'touchmove', 'touchend'].forEach(function (type) {
+  ['pointerdown', 'touchstart', 'pointermove', 'pointerup', 'touchmove', 'touchend'].forEach(function (type) {
     window.addEventListener(type, onTouch, { capture: true, passive: false });
   });
   window.addEventListener('popstate', check, true);

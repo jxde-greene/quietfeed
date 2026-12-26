@@ -6,17 +6,6 @@
   'use strict';
   if (window.QFUniversal) return;
 
-  // The video that fills the screen right now, or null. sites.js uses this too.
-  function fullScreenVideo() {
-    var videos = document.querySelectorAll('video');
-    for (var i = 0; i < videos.length; i++) {
-      var r = videos[i].getBoundingClientRect();
-      if (r.height >= window.innerHeight * 0.75 && r.width >= window.innerWidth * 0.75 &&
-          Math.abs(r.top) <= window.innerHeight * 0.15) return videos[i];
-    }
-    return null;
-  }
-
   var endedWithoutTap = false;
   function onTap() { endedWithoutTap = false; }
   function onEnded(event) { if (event.target.tagName === 'VIDEO') endedWithoutTap = true; }
@@ -29,5 +18,5 @@
   window.addEventListener('ended', onEnded, watch);
   window.addEventListener('play', onPlay, watch);
 
-  window.QFUniversal = { fullScreenVideo: fullScreenVideo };
+  window.QFUniversal = true;
 })();
