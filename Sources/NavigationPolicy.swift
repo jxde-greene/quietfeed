@@ -12,7 +12,7 @@ struct NavigationPolicy {
     let site: Site
     var rules: SiteRules = .shared
 
-    func decide(url: URL, from current: URL?, isMainFrame: Bool) -> Decision {
+    func decide(url: URL, from current: URL?, isMainFrame: Bool, hideHome: Bool = true) -> Decision {
         let scheme = url.scheme?.lowercased() ?? ""
         if ["about", "blob", "data", "javascript"].contains(scheme) { return .allow }
         if ["mailto", "tel"].contains(scheme) { return isMainFrame ? .openOutside(url) : .cancel }
@@ -22,9 +22,10 @@ struct NavigationPolicy {
         guard isMainFrame else { return .allow }
 
         if belongsToSite(url) {
-            if let target = rules.redirect(siteID: site.id, url: url, from: current) { return .load(target) }
+            if let target = rules.redirect(siteID: site.id, url: url, from: current, hideHome: hideHome) { return .load(target) }
             return .allow
         }
+        if rules.isAdult(url) { return .cancel }
         // Sign-in can pass through several companies' pages, so follow it.
         if Self.isLogin(url) || current.map(Self.isLogin) == true { return .allow }
         return .openOutside(url)

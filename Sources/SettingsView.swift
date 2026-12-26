@@ -9,7 +9,7 @@ struct SettingsView: View {
             Form {
                 Section("Home feeds") {
                     Toggle("Hide home feeds", isOn: $settings.hideHomeFeeds)
-                    ForEach(Site.builtIn) { site in
+                    ForEach(Site.builtIn.filter(\.hasHomeFeed)) { site in
                         Picker(site.name, selection: override(for: site.id)) {
                             Text("Same as above").tag(Bool?.none)
                             Text("Hide").tag(Bool?.some(true))

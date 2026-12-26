@@ -1,14 +1,18 @@
 // LAYER 2: rules for specific sites.
 //
 // To fix a site, edit only its object below. Each object can have:
-//   isHome(path)         true on pages that are an endless home feed
+//   front                the page to go to when something is blocked ('/' if missing)
+//   only                 if present, ONLY addresses matching this are allowed
+//   isHome(to)           true on pages that are an endless home feed
 //   homeCSS              applied on those pages when "Hide home feeds" is on
 //   always               CSS applied on every page of the site
-//   on                   list of { path: /regex/, css: '...' } for certain pages
-//   route(path, before)  what to do with an address. Return null to allow it,
-//                        'block' to go to the site's front page, or a new path.
-//                        `before` is the path you came from, or null.
+//   route(to, from, how) what to do with an address. Return null to allow it,
+//                        'block' to go to the front page, or a new address.
 //   lockSwipe(path)      true where a full-screen video must not lead to more
+//   items                the posts or listings to check for NSFW words
+//
+// `to` and `from` look like { path: '/watch', query: 'v=123' }. `from` is null
+// when there is no earlier page. `how` is { hideHome, tapped }.
 //
 // This file runs in two places: inside web pages (hiding and page changes) and
 // inside the app (checking addresses before they load).
@@ -17,47 +21,81 @@ var QFSites = (function () {
 
   var SITES = {};
 
-  // ===== INSTAGRAM =====
+  // ===== INSTAGRAM: people you follow, messages, profiles and posting =====
   // Finds the ID in /reel/ID, /reels/ID and /name/reel/ID.
   function reelID(path) {
     var m = /^(?:\/[^\/]+)?\/reels?\/([\w-]{5,})\/?$/.exec(path);
     return m && m[1] !== 'audio' && m[1] !== 'videos' ? m[1] : null;
   }
 
+  // Instagram's own feed of only the accounts you follow, newest first.
+  function isFollowing(page) {
+    return page.path === '/' && /(^|&)variant=following(&|$)/.test(page.query);
+  }
+
   SITES.instagram = {
-    isHome: function (path) { return path === '/'; },
-    // Posts keep their space but are invisible, inside a cut-off box. If they
-    // were removed, Instagram would keep loading more to fill the screen.
+    front: '/?variant=following',
+    // The normal home feed, with suggested posts. The Following feed isn't "home".
+    isHome: function (to) { return to.path === '/' && !isFollowing(to); },
+    // Backup, in case Instagram drops back to the normal feed by itself. Posts
+    // keep their space but are invisible, inside a cut-off box. If they were
+    // removed, Instagram would keep loading more to fill the screen.
     // Only blocks holding real posts match, so the login page is untouched.
     homeCSS:
       'main:has(article a[href*="/p/"], article a[href*="/reel/"]) { max-height: 60vh !important; overflow: hidden !important; }' +
       'main article:has(a[href*="/p/"], a[href*="/reel/"]) { visibility: hidden !important; }',
     always:
-      'a[href="/reels/"] { display: none !important; }',
-    on: [
-      { // Explore: hide the grid, keep the search bar.
-        path: /^\/explore\/?$/,
-        css:
-          'main:has(a[href*="/p/"], a[href*="/reel/"], a[href^="/popular/"]) { max-height: 85vh !important; overflow: hidden !important; }' +
-          'main a[href*="/p/"], main a[href*="/reel/"], main a[href^="/popular/"] { visibility: hidden !important; }'
-      }
-    ],
-    route: function (path, before) {
+      // Reels and Explore tabs
+      'a[href="/reels/"], a[href="/explore/"],' +
+      // Row of stories
+      'main [data-pagelet="story_tray"], main li:has([aria-label^="Story by"]), main a[href^="/stories/"]' +
+      ' { display: none !important; }',
+    route: function (to, from, how) {
+      var path = to.path;
+      if (/^\/(explore|popular|stories)(\/|$)/.test(path)) return 'block';
       if (/^\/reels\/?$/.test(path) || /^\/reels\/(audio|videos)(\/|$)/.test(path)) return 'block';
+
+      if (path === '/' && how.hideHome && !isFollowing(to)) {
+        // If Instagram itself swaps Following for the normal feed, don't fight
+        // it in a loop. homeCSS hides the posts instead.
+        return from && isFollowing(from) && !how.tapped ? null : 'block';
+      }
+
       var id = reelID(path);
       if (!id) return null;
       // One reel is fine. Going straight from one reel to a different one is a
       // swipe. /reel/ID and /reels/ID are the same reel, so neither is ever
       // redirected to the other: that is what would cause a loop.
-      var from = before ? reelID(before) : null;
-      return from && from !== id ? 'block' : null;
+      var before = from ? reelID(from.path) : null;
+      return before && before !== id ? 'block' : null;
     },
-    lockSwipe: function (path) { return reelID(path) !== null; }
+    lockSwipe: function (path) { return reelID(path) !== null; },
+    items: 'main article'
+  };
+
+  // ===== FACEBOOK: Marketplace only =====
+  SITES.facebook = {
+    front: '/marketplace/',
+    items: 'a[href*="/marketplace/item/"], [data-tracking-duration-id][data-mcomponent="MContainer"]',
+    // Marketplace, chats with buyers and sellers, shared links, and signing in.
+    only: /^\/(marketplace|messages|share|wui|l|login|logout|checkpoint|recover|two_step_verification|two_factor|privacy|cookie|dialog)(\/|\.php|$)/,
+    route: function (to) {
+      // The front page doubles as a login page when it knows where to go next.
+      return to.path === '/' && /(^|&)next=/.test(to.query) ? 'allow' : null;
+    }
+  };
+
+  // ===== LINKEDIN: puzzle games only =====
+  SITES.linkedin = {
+    front: '/games/',
+    only: /^\/(games|login|uas|checkpoint|signup)(\/|$)/,
+    items: 'article'
   };
 
   // ===== YOUTUBE =====
   SITES.youtube = {
-    isHome: function (path) { return path === '/'; },
+    items: 'ytm-video-with-context-renderer, ytm-compact-video-renderer, ytm-channel-featured-video-renderer',
+    isHome: function (to) { return to.path === '/'; },
     homeCSS: 'ytm-browse ytm-rich-grid-renderer { display: none !important; }',
     always:
       // Shorts tab
@@ -70,22 +108,26 @@ var QFSites = (function () {
       // Related videos under a video
       '[section-identifier="related-items"], .related-items-container' +
       ' { display: none !important; }',
-    route: function (path) {
-      var m = /^\/shorts\/([\w-]+)/.exec(path);
+    route: function (to) {
+      var m = /^\/shorts\/([\w-]+)/.exec(to.path);
       if (m) return '/watch?v=' + m[1];
-      return /^\/shorts\/?$/.test(path) ? 'block' : null;
+      return /^\/shorts\/?$/.test(to.path) ? 'block' : null;
     }
   };
 
   // ===== REDDIT =====
   SITES.reddit = {
-    isHome: function (path) {
-      return /^\/((best|hot|new|top|rising)\/?)?$/.test(path) ||
-        /^\/r\/(popular|all)(\/(best|hot|new|top|rising)?\/?)?$/.test(path);
+    items: 'shreddit-post',
+    isHome: function (to) {
+      return /^\/((best|hot|new|top|rising)\/?)?$/.test(to.path) ||
+        /^\/r\/(popular|all)(\/(best|hot|new|top|rising)?\/?)?$/.test(to.path);
     },
     homeCSS: 'shreddit-feed { display: none !important; }',
-    // Ads
     always:
+      // Posts and communities that Reddit marks NSFW
+      'shreddit-post[nsfw], shreddit-post[subreddit-nsfw],' +
+      'body:has(shreddit-subreddit-header[is-nsfw]) main, main:has(shreddit-comment-tree):has(shreddit-post[nsfw]),' +
+      // Ads
       'shreddit-ad-post, shreddit-sidebar-ad, shreddit-comments-page-ad, shreddit-comment-tree-ad' +
       ' { display: none !important; }'
   };
@@ -93,35 +135,52 @@ var QFSites = (function () {
   // ================= Shared code. No need to edit below here. =================
 
   // The app's address checker has no URL class, so split addresses by hand.
-  function pathOf(url) {
-    var m = /^https?:\/\/[^\/?#]+([^?#]*)/i.exec(url || '');
-    return m ? (m[1] || '/') : null;
+  function parse(url) {
+    var m = /^(https?:\/\/[^\/?#]+)([^?#]*)(?:\?([^#]*))?/i.exec(url || '');
+    return m ? { origin: m[1], path: m[2] || '/', query: m[3] || '' } : null;
   }
-  function originOf(url) {
-    var m = /^https?:\/\/[^\/?#]+/i.exec(url || '');
-    return m ? m[0] : null;
+
+  // ===== NSFW BLOCK, on every site =====
+  // Strict on purpose: some harmless things will be hidden too. It reads words
+  // and labels. It can't look inside a picture or video.
+  // Matched anywhere, even inside a longer name:
+  var ADULT_PARTS = /porn|nsfw|hentai|xvideos|xnxx|xhamster|redtube|onlyfans|fansly|chaturbate|stripchat|livejasmin|camsoda|spankbang|brazzers|rule34|gonewild|camgirl|blowjob|handjob/i;
+  // Matched only as whole words, so "Essex" and "Milford" are fine:
+  var ADULT_WORDS = /(^|[^a-z0-9])(sex|sexy|sexual|sexually|sexting|nudes?|nudity|naked|topless|boobs?|tits|titties|milfs?|erotica?|fetish(es)?|bdsm|kinky?|escorts|strippers?|striptease|lingerie|only fans|xxx|nsfl|horny|orgasms?|masturbat\w*|dildos?|vibrators?|18 ?\+)(?![a-z0-9])/i;
+
+  function hasAdultWords(text) { return ADULT_PARTS.test(text) || ADULT_WORDS.test(text); }
+
+  // Checks the site name, the page address and what was searched for.
+  function isAdult(url) {
+    var page = parse(url);
+    if (!page) return false;
+    var text = page.origin.replace(/^https?:\/\//i, '') + ' ' + page.path;
+    page.query.split('&').forEach(function (pair) {
+      if (/^(q|query|search_query|keywords?)=/.test(pair)) text += ' ' + pair.slice(pair.indexOf('=') + 1).replace(/\+/g, ' ');
+    });
+    try { text = decodeURIComponent(text); } catch (e) { /* leave it as written */ }
+    return hasAdultWords(text);
   }
 
   // Where to go instead of `url`, or null to allow it.
-  function redirect(siteID, url, beforeURL) {
+  function redirect(siteID, url, fromURL, how) {
     var site = SITES[siteID];
-    var path = pathOf(url);
-    if (!site || !site.route || !path) return null;
-    var answer = site.route(path, pathOf(beforeURL));
-    if (!answer) return null;
-    return originOf(url) + (answer === 'block' ? '/' : answer);
+    var to = parse(url);
+    if (!site || !to) return null;
+    var answer = isAdult(url) ? 'block' : site.route ? site.route(to, parse(fromURL), how || {}) : null;
+    if (!answer && site.only && !site.only.test(to.path)) answer = 'block';
+    if (!answer || answer === 'allow') return null;
+    return to.origin + (answer === 'block' ? site.front || '/' : answer);
   }
 
-  function cssFor(siteID, path, hideHome) {
+  function cssFor(siteID, url, hideHome) {
     var site = SITES[siteID];
-    if (!site) return '';
-    var css = site.always || '';
-    (site.on || []).forEach(function (rule) { if (rule.path.test(path)) css += rule.css; });
-    if (hideHome && site.isHome && site.isHome(path)) css += site.homeCSS || '';
-    return css;
+    var to = parse(url);
+    if (!site || !to) return '';
+    return '[data-qf-adult] { display: none !important; }' + (site.always || '') + (hideHome && site.isHome && site.isHome(to) ? site.homeCSS : '');
   }
 
-  return { SITES: SITES, redirect: redirect, cssFor: cssFor, reelID: reelID };
+  return { SITES: SITES, redirect: redirect, cssFor: cssFor, isAdult: isAdult, hasAdultWords: hasAdultWords };
 })();
 
 // ---- The part that runs inside web pages ----
@@ -136,7 +195,7 @@ var QFSites = (function () {
   var applied = null;
 
   function applyCSS() {
-    var css = QFSites.cssFor(config.site, location.pathname, config.hideHome);
+    var css = QFSites.cssFor(config.site, location.href, config.hideHome);
     if ('adoptedStyleSheets' in document && window.CSSStyleSheet && CSSStyleSheet.prototype.replaceSync) {
       if (!sheet) sheet = new CSSStyleSheet();
       if (css !== applied) sheet.replaceSync(css);
@@ -151,22 +210,36 @@ var QFSites = (function () {
     applied = css;
   }
 
+  // Hide posts whose words look NSFW. Text can arrive late, so recheck when it changes.
+  var checked = new WeakMap();
+  function hideAdultItems() {
+    var site = QFSites.SITES[config.site];
+    if (!site || !site.items) return;
+    document.querySelectorAll(site.items).forEach(function (item) {
+      var text = item.getAttribute('post-title') || item.textContent;
+      if (checked.get(item) === text) return;
+      checked.set(item, text);
+      item.toggleAttribute('data-qf-adult', QFSites.hasAdultWords(text));
+    });
+  }
+
   // These sites change pages without reloading, so watch the address.
   function check() {
     if (location.href !== currentURL) {
       var before = currentURL;
       currentURL = location.href;
-      var target = QFSites.redirect(config.site, currentURL, before);
+      var target = QFSites.redirect(config.site, currentURL, before, { hideHome: config.hideHome });
       if (target) { location.replace(target); return; }
     }
     applyCSS();
+    hideAdultItems();
   }
 
   // Catch taps on blocked links before the page reacts to them.
   function onClick(event) {
     var link = event.target.closest && event.target.closest('a[href]');
     if (!link) return;
-    var target = QFSites.redirect(config.site, link.href, location.href);
+    var target = QFSites.redirect(config.site, link.href, location.href, { hideHome: config.hideHome, tapped: true });
     if (!target) return;
     event.preventDefault();
     event.stopImmediatePropagation();

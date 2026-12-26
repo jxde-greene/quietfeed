@@ -155,7 +155,8 @@ extension WebController: WKNavigationDelegate {
         // No target frame means a new window, which createWebViewWith handles.
         guard let frame = action.targetFrame else { return decisionHandler(.allow) }
 
-        switch policy.decide(url: url, from: webView.url, isMainFrame: frame.isMainFrame) {
+        switch policy.decide(url: url, from: webView.url, isMainFrame: frame.isMainFrame,
+                             hideHome: settings.hidesHome(for: site.id)) {
         case .allow:
             decisionHandler(Self.allowInApp)
         case .cancel:
@@ -209,7 +210,8 @@ extension WebController: WKUIDelegate {
             return window
         }
         guard let url else { return nil }
-        switch policy.decide(url: url, from: self.webView.url, isMainFrame: true) {
+        switch policy.decide(url: url, from: self.webView.url, isMainFrame: true,
+                             hideHome: settings.hidesHome(for: site.id)) {
         case .allow: self.webView.load(action.request)
         case .load(let target): self.webView.load(URLRequest(url: target))
         case .openOutside(let url): openOutside(url)
