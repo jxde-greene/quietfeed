@@ -53,12 +53,17 @@ final class RedirectTests: XCTestCase {
 
     // MARK: Facebook and LinkedIn
 
-    func testFacebookOpensOnlyMarketplaceChatsAndSignIn() {
-        for path in ["/marketplace/", "/marketplace/item/123/", "/marketplace/create/item", "/messages/t/123/", "/login/", "/login.php?next=x",
+    func testMarketplaceWorksFully() {
+        for path in ["/marketplace/", "/marketplace/item/123/", "/marketplace/richmond/search/?query=desk", "/marketplace/category/vehicles/",
+                     "/marketplace/create/item", "/marketplace/you/selling", "/marketplace/profile/123/", "/marketplace/inbox/",
+                     "/commerce/listing/123/", "/messages/t/123/", "/photo.php?fbid=1", "/search/?q=desk", "/login/", "/login.php?next=x",
                      "/checkpoint/1/", "/share/abc/", "/?next=https%3A%2F%2Fwww.facebook.com%2Fmarketplace%2F"] {
             XCTAssertNil(go("facebook", fb + path), path)
         }
-        for path in ["/", "/?sk=h_chr", "/watch/", "/reel/123", "/reels/", "/stories/1/", "/groups/feed/", "/friends/", "/someone", "/marketplaces"] {
+    }
+
+    func testTheRestOfFacebookIsBlocked() {
+        for path in ["/", "/?sk=h_chr", "/home.php", "/watch/", "/reel/123", "/reels/", "/stories/1/", "/groups/feed/", "/friends/", "/notifications/"] {
             XCTAssertEqual(go("facebook", fb + path), fb + "/marketplace/", path)
         }
     }
@@ -156,6 +161,7 @@ final class NavigationPolicyTests: XCTestCase {
 
     func testRulesApplyBeforeLoading() {
         XCTAssertEqual(decide("instagram", "https://www.instagram.com/reels/"), .load(URL(string: "https://www.instagram.com/?variant=following")!))
+        XCTAssertEqual(decide("facebook", "https://www.messenger.com/t/123/"), .allow)
         XCTAssertEqual(decide("linkedin", "https://www.linkedin.com/feed/"), .load(URL(string: "https://www.linkedin.com/games/")!))
     }
 

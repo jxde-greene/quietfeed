@@ -195,6 +195,16 @@ final class PageTests: XCTestCase, WKNavigationDelegate {
         XCTAssertTrue(isHidden("main"))
     }
 
+    func testMarketplaceScreenAtThePlainAddressStaysButTheFeedDoesNot() {
+        open("<p id=p>Search Marketplace</p>", at: "https://www.facebook.com/marketplace/", site: "facebook")
+        js("history.pushState({}, '', '/'); true")
+        pause(0.8)
+        XCTAssertEqual(requested, [])
+        js("p.textContent = \"What's on your mind?\"; true")
+        pause(0.8)
+        XCTAssertEqual(requested.first, "https://www.facebook.com/marketplace/")
+    }
+
     func testLeavingLinkedInGamesGoesBackToGames() {
         open("hi", at: "https://www.linkedin.com/games/queens/", site: "linkedin")
         js("history.pushState({}, '', '/feed/'); true")
