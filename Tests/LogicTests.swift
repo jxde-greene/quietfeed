@@ -173,83 +173,14 @@ final class NavigationPolicyTests: XCTestCase {
     }
 }
 
-final class BudgetTests: XCTestCase {
-    private let limits = Limits(screens: 12, videos: 5, breakLength: 1800)
-    private let start = Date(timeIntervalSince1970: 1_000_000)
-    private func minutes(_ m: Double) -> Date { start.addingTimeInterval(m * 60) }
-
-    func testScrollLimit() {
-        var b = Budget()
-        b.open(at: start, limits: limits)
-        b.add(screens: 11.9, at: start, limits: limits)
-        XCTAssertFalse(b.isUsedUp(limits))
-        b.add(screens: 0.1, at: start, limits: limits)
-        XCTAssertTrue(b.isUsedUp(limits))
-    }
-
-    func testNegativeDistanceNeverRefunds() {
-        var b = Budget(screens: 5)
-        b.add(screens: -3, at: start, limits: limits)
-        XCTAssertEqual(b.screens, 5)
-    }
-
-    func testZeroTurnsScrollLimitOff() {
-        let off = Limits(screens: 0, videos: 5, breakLength: 1800)
-        XCTAssertFalse(Budget(screens: 500).isUsedUp(off))
-    }
-
-    func testFiveVideosAllowedSixthIsNot() {
-        XCTAssertFalse(Budget(videos: 5).isUsedUp(limits))
-        XCTAssertTrue(Budget(videos: 6).isUsedUp(limits))
-    }
-
-    func testShortAbsenceKeepsBudgetAndBreakResetsIt() {
-        var b = Budget()
-        b.open(at: start, limits: limits)
-        b.add(screens: 6, at: minutes(1), limits: limits)
-        b.markUsed(at: minutes(2), limits: limits)
-        b.open(at: minutes(31), limits: limits)
-        XCTAssertEqual(b.screens, 6)
-        b.markUsed(at: minutes(31), limits: limits)
-        b.open(at: minutes(61), limits: limits)
-        XCTAssertEqual(b.screens, 0)
-    }
-
-    func testCheckingBackEarlyDoesNotRestartTheBreak() {
-        var b = Budget()
-        b.open(at: start, limits: limits)
-        b.add(screens: 12, at: start, limits: limits)
-        b.open(at: minutes(20), limits: limits)
-        b.markUsed(at: minutes(21), limits: limits)
-        XCTAssertTrue(b.isUsedUp(limits))
-        b.open(at: minutes(30), limits: limits)
-        XCTAssertFalse(b.isUsedUp(limits))
-    }
-
-    func testBudgetsArePerSiteAndSurviveRelaunch() {
-        let store = UserDefaults(suiteName: "BudgetTests")!
-        store.removePersistentDomain(forName: "BudgetTests")
-        let settings = AppSettings(store: store)
-        let keeper = BudgetKeeper(settings: settings, store: store)
-        keeper.open("instagram")
-        keeper.add("instagram", screens: 12)
-        let relaunched = BudgetKeeper(settings: AppSettings(store: store), store: store)
-        XCTAssertTrue(relaunched.isUsedUp("instagram"))
-        XCTAssertFalse(relaunched.isUsedUp("youtube"))
-    }
-}
-
 final class SettingsTests: XCTestCase {
     func testDefaultsAndSaving() {
         let store = UserDefaults(suiteName: "SettingsTests")!
         store.removePersistentDomain(forName: "SettingsTests")
         let first = AppSettings(store: store)
         XCTAssertTrue(first.hidesHome(for: "reddit"))
-        XCTAssertEqual([first.scrollLimit, first.videoLimit, first.breakMinutes], [12, 5, 30])
-        first.scrollLimit = 0
         first.hideHomeOverrides["reddit"] = false
         let second = AppSettings(store: store)
-        XCTAssertEqual(second.scrollLimit, 0)
         XCTAssertFalse(second.hidesHome(for: "reddit"))
         XCTAssertTrue(second.hidesHome(for: "youtube"))
     }
@@ -259,7 +190,7 @@ final class WebStoreTests: XCTestCase {
     func testKeepsOnlyTheThreeMostRecent() {
         let store = UserDefaults(suiteName: "WebStoreTests")!
         let settings = AppSettings(store: store)
-        let web = WebStore(settings: settings, budgets: BudgetKeeper(settings: settings, store: store))
+        let web = WebStore(settings: settings)
         let sites = ["a", "b", "c", "d"].map {
             Site(id: $0, name: $0, url: URL(string: "about:blank")!, domains: [], symbol: "globe")
         }

@@ -4,23 +4,16 @@ import XCTest
 
 /// Runs universal.js and sites.js inside a real web view on small test pages.
 /// Nothing is fetched from the internet: other page loads are recorded and stopped.
-final class PageTests: XCTestCase, WKNavigationDelegate, WKScriptMessageHandler {
+final class PageTests: XCTestCase, WKNavigationDelegate {
     private var web: WKWebView!
     private var loaded: XCTestExpectation?
     private var requested: [String] = []
-    private var screens = 0.0
-    private var videos = 0
     private var firstLoad = true
 
-    private func open(_ html: String, at url: String, site: String = "none", hideHome: Bool = true,
-                      sitesFile: String? = nil) {
+    private func open(_ html: String, at url: String, site: String, hideHome: Bool = true) {
         let config = WKWebViewConfiguration()
-        var scripts = WebController.scripts(siteID: site, hideHome: hideHome)
-        if let sitesFile {
-            scripts[2] = WKUserScript(source: sitesFile, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: WebController.world)
-        }
-        scripts.forEach(config.userContentController.addUserScript)
-        config.userContentController.add(self, contentWorld: WebController.world, name: "quietfeed")
+        WebController.scripts(siteID: site, hideHome: hideHome)
+            .forEach(config.userContentController.addUserScript)
         web = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 800), configuration: config)
         web.navigationDelegate = self
         web.scrollView.contentInsetAdjustmentBehavior = .never // or the notch makes the page shorter
@@ -45,11 +38,6 @@ final class PageTests: XCTestCase, WKNavigationDelegate, WKScriptMessageHandler 
         decisionHandler(.cancel)
     }
     func webView(_ w: WKWebView, didFinish n: WKNavigation!) { loaded?.fulfill() }
-    func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {
-        guard let body = m.body as? [String: Any] else { return }
-        screens += (body["screens"] as? NSNumber)?.doubleValue ?? 0
-        videos += (body["count"] as? NSNumber)?.intValue ?? 0
-    }
 
     private func pause(_ seconds: Double) {
         RunLoop.current.run(until: Date().addingTimeInterval(seconds))
@@ -71,101 +59,7 @@ final class PageTests: XCTestCase, WKNavigationDelegate, WKScriptMessageHandler 
         return out
     }
 
-    /// A finger swipe on `target` that moves `scroller` by `pixels`.
-    private func swipe(_ pixels: Int, scroller: String = "document.scrollingElement", target: String = "document.body") {
-        js("""
-        (function () {
-          var targetNode = \(target), scrollNode = \(scroller);
-          function touch(type, y) {
-            var e = new Event(type, { bubbles: true, cancelable: true });
-            e.touches = [{ clientY: y }];
-            targetNode.dispatchEvent(e);
-          }
-          touch('touchstart', 600); touch('touchmove', \(pixels > 0 ? 300 : 700));
-          scrollNode.scrollTop += \(pixels);
-          touch('touchend', 300);
-        })(); true
-        """, in: WebController.world)
-        pause(0.8)
-    }
-
     private let tall = "<div style='height:20000px'></div>"
-
-    // MARK: Layer 1
-
-    func testCountsWindowScrollingDownOnly() {
-        open(tall, at: "https://example.com/")
-        swipe(800)
-        XCTAssertEqual(screens, 1, accuracy: 0.05)
-        swipe(-800)
-        XCTAssertEqual(screens, 1, accuracy: 0.05)
-        swipe(400)
-        XCTAssertEqual(screens, 1.5, accuracy: 0.05)
-    }
-
-    func testCountsInnerContainers() {
-        open("<div id=box style='height:600px;overflow:auto'>\(tall)</div>", at: "https://example.com/")
-        swipe(800, scroller: "box", target: "box.firstChild")
-        XCTAssertEqual(screens, 1, accuracy: 0.05)
-    }
-
-    func testIgnoresScrollingThePageDoesItself() {
-        open(tall, at: "https://example.com/")
-        js("window.scrollTo(0, 5000); true")
-        pause(0.8)
-        XCTAssertEqual(screens, 0)
-    }
-
-    func testIgnoresMessagesAndTextBoxes() {
-        open("<textarea id=t style='height:200px'></textarea>\(tall)", at: "https://example.com/")
-        js("t.value = 'line\\n'.repeat(500); true")
-        swipe(800, scroller: "t", target: "t")
-        XCTAssertEqual(screens, 0)
-        js("history.pushState({}, '', '/direct/t/123/'); true")
-        swipe(800)
-        XCTAssertEqual(screens, 0)
-    }
-
-    func testCountsSwipedVideosInsteadOfDistance() {
-        let video = "<video style='display:block;width:390px;height:100vh;object-fit:cover'></video>"
-        open("<div id=feed style='height:100vh;overflow-y:scroll'>\(String(repeating: video, count: 8))</div>", at: "https://example.com/")
-        func next() { swipe(800, scroller: "feed", target: "feed.firstChild") }
-        js("feed.scrollTop = 0; true")
-        next()
-        XCTAssertEqual(videos, 2, "the first video counts once you leave it")
-        next()
-        XCTAssertEqual(videos, 3)
-        swipe(-800, scroller: "feed", target: "feed.firstChild")
-        XCTAssertEqual(videos, 3, "going back is free")
-        XCTAssertEqual(screens, 0, accuracy: 0.05)
-    }
-
-    func testCountsVideosThatSlideWithoutScrolling() {
-        open("<video style='position:fixed;top:0;left:0;width:390px;height:100vh'></video>", at: "https://example.com/v/1")
-        for n in 2...4 {
-            js("window.addEventListener('touchmove', function () { history.replaceState({}, '', '/v/\(n)') }, { once: true }); true")
-            swipe(1)
-        }
-        let state = js("location.pathname + ' scrolled ' + document.scrollingElement.scrollTop + ' screen ' + innerHeight + ' video ' + JSON.stringify(document.querySelector('video').getBoundingClientRect())")
-        XCTAssertEqual(videos, 4, "\(state ?? "")")
-    }
-
-    func testSlidingVideosCountEvenIfThePageMovesALittle() {
-        open("<video style='position:fixed;top:0;left:0;width:390px;height:100vh'></video>\(tall)", at: "https://example.com/v/1")
-        for n in 2...4 {
-            js("window.addEventListener('touchmove', function () { history.replaceState({}, '', '/v/\(n)') }, { once: true }); true")
-            swipe(5)
-        }
-        XCTAssertEqual(videos, 4)
-    }
-
-    func testLayer1WorksWhenSitesFileIsBroken() {
-        open(tall, at: "https://www.instagram.com/", site: "instagram", sitesFile: "var QFSites = (function () { oops")
-        swipe(800)
-        XCTAssertEqual(screens, 1, accuracy: 0.05)
-    }
-
-    // MARK: Layer 2
 
     func testNoticesAddressChangesWithoutReload() {
         open("hi", at: "https://www.instagram.com/direct/inbox/", site: "instagram")
