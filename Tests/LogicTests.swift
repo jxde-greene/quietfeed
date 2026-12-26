@@ -136,37 +136,38 @@ final class NavigationPolicyTests: XCTestCase {
 
     func testUnrelatedSitesOpenOutside() {
         let url = "https://example.com/story"
-        XCTAssertEqual(decide("reddit", url, from: "https://www.reddit.com/r/news/"), .openOutside(URL(string: url)!))
-        XCTAssertEqual(decide("reddit", "https://notreddit.com/"), .openOutside(URL(string: "https://notreddit.com/")!))
+        XCTAssertEqual(decide("instagram", url, from: "https://www.instagram.com/direct/inbox/"), .openOutside(URL(string: url)!))
+        XCTAssertEqual(decide("instagram", "https://notinstagram.com/"), .openOutside(URL(string: "https://notinstagram.com/")!))
     }
 
     func testNSFWLinksDoNotOpenAnywhere() {
         for url in ["https://www.pornhub.com/", "https://onlyfans.com/someone", "https://example.com/nude-gallery"] {
-            XCTAssertEqual(decide("reddit", url, from: "https://www.reddit.com/r/pics/"), .cancel, url)
+            XCTAssertEqual(decide("instagram", url, from: "https://www.instagram.com/direct/inbox/"), .cancel, url)
         }
     }
 
     func testLoginPagesStayInside() {
-        XCTAssertEqual(decide("youtube", "https://accounts.google.com/signin"), .allow)
+        XCTAssertEqual(decide("instagram", "https://accounts.google.com/signin"), .allow)
         XCTAssertEqual(decide("instagram", "https://www.facebook.com/login.php?next=x"), .allow)
-        XCTAssertEqual(decide("reddit", "https://sso.example.com/", from: "https://accounts.google.com/x"), .allow)
+        XCTAssertEqual(decide("instagram", "https://sso.example.com/", from: "https://accounts.google.com/x"), .allow)
         XCTAssertEqual(decide("instagram", "https://www.facebook.com/somepage"),
                        .openOutside(URL(string: "https://www.facebook.com/somepage")!))
     }
 
     func testRulesApplyBeforeLoading() {
         XCTAssertEqual(decide("instagram", "https://www.instagram.com/reels/"), .load(URL(string: "https://www.instagram.com/?variant=following")!))
-        XCTAssertEqual(decide("youtube", "https://www.youtube.com/shorts/abcdefg"), .load(URL(string: "https://www.youtube.com/watch?v=abcdefg")!))
+        XCTAssertEqual(decide("linkedin", "https://www.linkedin.com/feed/"), .load(URL(string: "https://www.linkedin.com/games/")!))
     }
 
     func testFramesAreLeftAlone() {
-        XCTAssertEqual(decide("reddit", "https://www.redditmedia.com/embed", main: false), .allow)
+        XCTAssertEqual(decide("instagram", "https://www.example.com/embed", main: false), .allow)
     }
 
     func testQuietfeedLinks() {
         XCTAssertEqual(Site.id(fromLink: URL(string: "quietfeed://open/instagram")!), "instagram")
         XCTAssertEqual(Site.id(fromLink: URL(string: "quietfeed://open/linkedin")!), "linkedin")
-        XCTAssertEqual(Site.id(fromLink: URL(string: "QUIETFEED://open/YouTube/")!), "youtube")
+        XCTAssertEqual(Site.id(fromLink: URL(string: "QUIETFEED://open/Facebook/")!), "facebook")
+        XCTAssertEqual(Site.builtIn.map(\.id), ["instagram", "facebook", "linkedin"])
         XCTAssertNil(Site.id(fromLink: URL(string: "quietfeed://open/nope")!))
         XCTAssertNil(Site.id(fromLink: URL(string: "quietfeed://other/instagram")!))
     }
