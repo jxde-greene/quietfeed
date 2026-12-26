@@ -8,12 +8,13 @@
 //   always               CSS applied on every page of the site
 //   route(to, from, how) what to do with an address. Return null to allow it,
 //                        'block' to go to the front page, or a new address.
+//   feedText             words that give away a home feed at the plain address
 //   lockSwipe(path)      where a video must not lead to more: 'always', 'video' (only
 //                        while one is open), or '' for never
 //   items                the posts or listings to check for NSFW words
 //
 // `to` and `from` look like { path: '/watch', query: 'v=123' }. `from` is null
-// when there is no earlier page. `how` is { hideHome, tapped }.
+// when there is no earlier page. `how` is { hideHome, tapped, inPage }.
 //
 // This file runs in two places: inside web pages (hiding and page changes) and
 // inside the app (checking addresses before they load).
@@ -75,16 +76,21 @@ var QFSites = (function () {
     items: 'main article'
   };
 
-  // ===== FACEBOOK: Marketplace only =====
+  // ===== FACEBOOK: Marketplace, without the feed =====
+  // The parts to avoid are listed, not the parts to allow, because the signed-in
+  // Marketplace uses many addresses for search, listings, selling and chats.
   SITES.facebook = {
     front: '/marketplace/',
     items: 'a[href*="/marketplace/item/"], [data-tracking-duration-id][data-mcomponent="MContainer"]',
-    // Marketplace, chats with buyers and sellers, shared links, and signing in.
-    only: /^\/(marketplace|messages|share|wui|l|login|logout|checkpoint|recover|two_step_verification|two_factor|privacy|cookie|dialog)(\/|\.php|$)/,
-    route: function (to) {
-      // The front page doubles as a login page when it knows where to go next.
-      return to.path === '/' && /(^|&)next=/.test(to.query) ? 'allow' : null;
-    }
+    route: function (to, from, how) {
+      if (/^\/(home\.php|feed|watch|reels?|stories|groups|friends|gaming|events|pages|notifications|bookmarks|menu|live|videos|hashtag|memories|dating)(\/|\.php|$)/.test(to.path)) return 'block';
+      if (to.path !== '/' || /(^|&)next=/.test(to.query)) return null; // with next=, it's a login page
+      // Facebook can show Marketplace screens under the plain address, so inside
+      // a page that alone isn't a reason to leave. feedText decides instead.
+      return how.inPage ? null : 'block';
+    },
+    // Words that only appear on the home feed.
+    feedText: /What.s on your mind|Create (a )?story/i
   };
 
   // ===== LINKEDIN: puzzle games only =====
@@ -228,14 +234,21 @@ var QFSites = (function () {
     });
   }
 
+  // A home feed shown under an address that is also used for other things.
+  function showsFeed() {
+    var site = QFSites.SITES[config.site];
+    return !!(site && site.feedText && location.pathname === '/' && document.body && site.feedText.test(document.body.innerText));
+  }
+
   // These sites change pages without reloading, so watch the address.
   function check() {
     if (location.href !== currentURL) {
       var before = currentURL;
       currentURL = location.href;
-      var target = QFSites.redirect(config.site, currentURL, before, { hideHome: config.hideHome });
+      var target = QFSites.redirect(config.site, currentURL, before, { hideHome: config.hideHome, inPage: true });
       if (target) { location.replace(target); return; }
     }
+    if (showsFeed()) { location.replace(location.origin + QFSites.SITES[config.site].front); return; }
     applyCSS();
     hideAdultItems();
     holdStill();
@@ -245,7 +258,7 @@ var QFSites = (function () {
   function onClick(event) {
     var link = event.target.closest && event.target.closest('a[href]');
     if (!link) return;
-    var target = QFSites.redirect(config.site, link.href, location.href, { hideHome: config.hideHome, tapped: true });
+    var target = QFSites.redirect(config.site, link.href, location.href, { hideHome: config.hideHome, tapped: true, inPage: true });
     if (!target) return;
     event.preventDefault();
     event.stopImmediatePropagation();

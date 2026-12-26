@@ -14,7 +14,7 @@ struct Site: Identifiable, Hashable {
         Site(id: "instagram", name: "Instagram", url: URL(string: "https://www.instagram.com/")!,
              domains: ["instagram.com"], symbol: "camera"),
         Site(id: "facebook", name: "Marketplace", url: URL(string: "https://www.facebook.com/marketplace/")!,
-             domains: ["facebook.com"], symbol: "tag", hasHomeFeed: false),
+             domains: ["facebook.com", "messenger.com"], symbol: "tag", hasHomeFeed: false),
         Site(id: "linkedin", name: "LinkedIn Games", url: URL(string: "https://www.linkedin.com/games/")!,
              domains: ["linkedin.com"], symbol: "puzzlepiece", hasHomeFeed: false),
     ]
