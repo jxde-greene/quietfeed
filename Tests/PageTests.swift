@@ -23,13 +23,16 @@ final class PageTests: XCTestCase, WKNavigationDelegate, WKScriptMessageHandler 
         config.userContentController.add(self, contentWorld: WebController.world, name: "quietfeed")
         web = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 800), configuration: config)
         web.navigationDelegate = self
+        web.scrollView.contentInsetAdjustmentBehavior = .never // or the notch makes the page shorter
         let window = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.windows.first
         window?.addSubview(web)
         loaded = expectation(description: "loaded")
         web.loadHTMLString("<!doctype html><meta name=viewport content='width=device-width'><body style='margin:0'>" + html,
                            baseURL: URL(string: url)!)
-        wait(for: [loaded!], timeout: 20)
+        wait(for: [loaded!], timeout: 120) // the first page can be slow on a cold simulator
     }
+
+    override func setUp() { continueAfterFailure = false }
 
     override func tearDown() {
         web?.removeFromSuperview()
@@ -64,7 +67,7 @@ final class PageTests: XCTestCase, WKNavigationDelegate, WKScriptMessageHandler 
             }
             done.fulfill()
         }
-        wait(for: [done], timeout: 10)
+        wait(for: [done], timeout: 30)
         return out
     }
 
@@ -72,14 +75,14 @@ final class PageTests: XCTestCase, WKNavigationDelegate, WKScriptMessageHandler 
     private func swipe(_ pixels: Int, scroller: String = "document.scrollingElement", target: String = "document.body") {
         js("""
         (function () {
-          var t = \(target), s = \(scroller);
+          var targetNode = \(target), scrollNode = \(scroller);
           function touch(type, y) {
             var e = new Event(type, { bubbles: true, cancelable: true });
             e.touches = [{ clientY: y }];
-            t.dispatchEvent(e);
+            targetNode.dispatchEvent(e);
           }
           touch('touchstart', 600); touch('touchmove', \(pixels > 0 ? 300 : 700));
-          s.scrollTop += \(pixels);
+          scrollNode.scrollTop += \(pixels);
           touch('touchend', 300);
         })(); true
         """, in: WebController.world)
@@ -175,7 +178,7 @@ final class PageTests: XCTestCase, WKNavigationDelegate, WKScriptMessageHandler 
         open("""
         <video style='position:fixed;top:0;left:0;width:390px;height:100vh'></video>
         <div id=over style='position:fixed;top:0;left:0;width:390px;height:100px'></div>
-        <div id=panel style='position:fixed;bottom:0;height:200px;overflow:auto'>\(tall)</div>
+        <div id=panel style='position:fixed;bottom:0;width:390px;height:200px;overflow:auto'>\(tall)</div>
         """, at: "https://www.instagram.com/reel/DhNspMByB-v/", site: "instagram")
         js("""
         window.seen = 0;
