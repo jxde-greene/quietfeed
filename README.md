@@ -9,13 +9,10 @@ taken out.
 | Marketplace | Facebook Marketplace and chats with buyers and sellers | The rest of Facebook |
 | LinkedIn Games | The puzzle games | The rest of LinkedIn |
 
-Every site also has a scroll limit: 12 screens, then a 30-minute break. You can
-change both in Settings.
-
 **NSFW block:** always on. It blocks pages, searches, posts and outside links with
-adult words in them. It's strict, so some harmless things get hidden too. It can't judge a picture or video that has no
-telling words or label, and it doesn't check comments or messages. For more
-cover, also turn on:
+adult words in them. It's strict, so some harmless things get hidden too. It can't
+judge a picture or video that has no telling words or label, and it doesn't check
+comments or messages. For more cover, also turn on:
 
 - **iPhone:** Screen Time > Content & Privacy Restrictions > Limit Adult Websites
   (iOS 27 may word this differently). This also covers Safari.
@@ -124,9 +121,8 @@ turn it off. Turn it back on when you're done.
 
 ## 6. When a site changes and something shows up again
 
-Site rules are in `Sources/sites.js`, with one labeled block per site. The scroll
-and video limits are in `Sources/universal.js` and keep working even if
-`sites.js` breaks.
+Site rules are in `Sources/sites.js`, with one labeled block per site.
+`Sources/universal.js` only stops videos from starting by themselves.
 
 1. On a PC, open the site in Chrome. Press **F12**, then **Ctrl+Shift+M** for
    phone view.
