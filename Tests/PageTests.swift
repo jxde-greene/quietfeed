@@ -146,6 +146,16 @@ final class PageTests: XCTestCase, WKNavigationDelegate, WKScriptMessageHandler 
             js("window.addEventListener('touchmove', function () { history.replaceState({}, '', '/v/\(n)') }, { once: true }); true")
             swipe(1)
         }
+        let state = js("location.pathname + ' scrolled ' + document.scrollingElement.scrollTop + ' screen ' + innerHeight + ' video ' + JSON.stringify(document.querySelector('video').getBoundingClientRect())")
+        XCTAssertEqual(videos, 4, "\(state ?? "")")
+    }
+
+    func testSlidingVideosCountEvenIfThePageMovesALittle() {
+        open("<video style='position:fixed;top:0;left:0;width:390px;height:100vh'></video>\(tall)", at: "https://example.com/v/1")
+        for n in 2...4 {
+            js("window.addEventListener('touchmove', function () { history.replaceState({}, '', '/v/\(n)') }, { once: true }); true")
+            swipe(5)
+        }
         XCTAssertEqual(videos, 4)
     }
 
