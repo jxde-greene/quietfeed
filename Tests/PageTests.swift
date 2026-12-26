@@ -158,7 +158,7 @@ final class PageTests: XCTestCase, WKNavigationDelegate, WKScriptMessageHandler 
         open("hi", at: "https://www.instagram.com/direct/inbox/", site: "instagram")
         js("history.pushState({}, '', '/reels/'); true")
         pause(0.8)
-        XCTAssertEqual(requested, ["https://www.instagram.com/"])
+        XCTAssertEqual(requested, ["https://www.instagram.com/?variant=following"])
     }
 
     func testSameReelUnderBothAddressesDoesNotLoop() {
@@ -168,7 +168,7 @@ final class PageTests: XCTestCase, WKNavigationDelegate, WKScriptMessageHandler 
         XCTAssertEqual(requested, [])
         js("history.pushState({}, '', '/reels/AAAAAAAAAAA/'); true")
         pause(0.8)
-        XCTAssertEqual(requested, ["https://www.instagram.com/"])
+        XCTAssertEqual(requested, ["https://www.instagram.com/?variant=following"])
     }
 
     func testSharedReelIgnoresSwipesButPanelsStillScroll() {
@@ -225,6 +225,47 @@ final class PageTests: XCTestCase, WKNavigationDelegate, WKScriptMessageHandler 
         js("document.querySelector('main').insertAdjacentHTML('beforeend', '<article id=post><a href=\"/p/abc/\">x</a></article>'); true")
         XCTAssertTrue(isHidden("#post"))
         XCTAssertFalse(isHidden("#login"))
+    }
+
+    func testFollowingFeedShowsPostsButNotStories() {
+        open("<main><ul><li id=story><button aria-label='Story by someone'>s</button></li></ul><article id=post><a href='/p/abc/'>x</a></article></main>",
+             at: "https://www.instagram.com/?variant=following", site: "instagram")
+        XCTAssertFalse(isHidden("#post"))
+        XCTAssertTrue(isHidden("#story"))
+    }
+
+    func testTappingHomeAlwaysOpensFollowing() {
+        open("<a id=h href='/'>home</a>", at: "https://www.instagram.com/?variant=following", site: "instagram")
+        js("h.click(); true")
+        pause(0.8)
+        XCTAssertEqual(requested, ["https://www.instagram.com/?variant=following"])
+    }
+
+    func testNSFWPostsAreHidden() {
+        open("""
+        <shreddit-post id=labeled nsfw post-title='Hello'>x</shreddit-post>
+        <shreddit-post id=worded post-title='My sexy photo'>x</shreddit-post>
+        <shreddit-post id=fine post-title='Moving to Essex'>x</shreddit-post>
+        """, at: "https://www.reddit.com/r/pics/", site: "reddit")
+        pause(0.5)
+        XCTAssertTrue(isHidden("#labeled"))
+        XCTAssertTrue(isHidden("#worded"))
+        XCTAssertFalse(isHidden("#fine"))
+        js("document.querySelector('#fine').setAttribute('post-title', 'NSFW now'); true")
+        pause(0.5)
+        XCTAssertTrue(isHidden("#fine"))
+    }
+
+    func testNSFWCommunityIsHidden() {
+        open("<shreddit-subreddit-header is-nsfw></shreddit-subreddit-header><main>x</main>", at: "https://www.reddit.com/r/something/", site: "reddit")
+        XCTAssertTrue(isHidden("main"))
+    }
+
+    func testLeavingLinkedInGamesGoesBackToGames() {
+        open("hi", at: "https://www.linkedin.com/games/queens/", site: "linkedin")
+        js("history.pushState({}, '', '/feed/'); true")
+        pause(0.8)
+        XCTAssertEqual(requested, ["https://www.linkedin.com/games/"])
     }
 
     func testHidingWorksOnPagesWithStrictSecurityRules() {

@@ -2,16 +2,32 @@ import XCTest
 @testable import Quietfeed
 
 final class RedirectTests: XCTestCase {
-    private func go(_ site: String, _ url: String, from: String? = nil) -> String? {
-        SiteRules.shared.redirect(siteID: site, url: URL(string: url)!, from: from.flatMap(URL.init))?.absoluteString
+    private func go(_ site: String, _ url: String, from: String? = nil, hideHome: Bool = true) -> String? {
+        SiteRules.shared.redirect(siteID: site, url: URL(string: url)!, from: from.flatMap(URL.init), hideHome: hideHome)?.absoluteString
     }
     private let ig = "https://www.instagram.com"
+    private let igFront = "https://www.instagram.com/?variant=following"
     private let yt = "https://m.youtube.com"
+    private let fb = "https://www.facebook.com"
+    private let li = "https://www.linkedin.com"
 
-    func testInstagramReelsFeedIsBlocked() {
-        XCTAssertEqual(go("instagram", ig + "/reels/"), ig + "/")
-        XCTAssertEqual(go("instagram", ig + "/reels"), ig + "/")
-        XCTAssertEqual(go("instagram", ig + "/reels/audio/123456/"), ig + "/")
+    // MARK: Instagram
+
+    func testInstagramHomeBecomesFollowing() {
+        XCTAssertEqual(go("instagram", ig + "/"), igFront)
+        XCTAssertEqual(go("instagram", ig + "/", from: ig + "/direct/inbox/"), igFront)
+        XCTAssertNil(go("instagram", igFront))
+        XCTAssertNil(go("instagram", ig + "/", hideHome: false), "Settings can show the normal feed")
+    }
+
+    func testInstagramDroppingFollowingDoesNotLoop() {
+        XCTAssertNil(go("instagram", ig + "/", from: igFront))
+    }
+
+    func testInstagramReelsStoriesAndExploreAreBlocked() {
+        for path in ["/reels/", "/reels", "/reels/audio/123456/", "/stories/someone/123/", "/explore/", "/explore/search/", "/popular/cats/"] {
+            XCTAssertEqual(go("instagram", ig + path), igFront, path)
+        }
     }
 
     func testSingleReelOpens() {
@@ -26,14 +42,37 @@ final class RedirectTests: XCTestCase {
     }
 
     func testMovingFromOneReelToAnotherIsBlocked() {
-        XCTAssertEqual(go("instagram", ig + "/reels/AAAAAAA/", from: ig + "/reel/BBBBBBB/"), ig + "/")
+        XCTAssertEqual(go("instagram", ig + "/reels/AAAAAAA/", from: ig + "/reel/BBBBBBB/"), igFront)
     }
 
     func testInstagramPagesToKeep() {
-        for path in ["/", "/explore/", "/explore/search/", "/direct/inbox/", "/p/DhNspMByB-v/", "/someone/", "/someone/reels/", "/accounts/login/"] {
+        for path in ["/direct/inbox/", "/direct/t/1/", "/p/DhNspMByB-v/", "/someone/", "/create/select/", "/accounts/login/"] {
             XCTAssertNil(go("instagram", ig + path), path)
         }
     }
+
+    // MARK: Facebook and LinkedIn
+
+    func testFacebookOpensOnlyMarketplaceChatsAndSignIn() {
+        for path in ["/marketplace/", "/marketplace/item/123/", "/marketplace/create/item", "/messages/t/123/", "/login/", "/login.php?next=x",
+                     "/checkpoint/1/", "/share/abc/", "/?next=https%3A%2F%2Fwww.facebook.com%2Fmarketplace%2F"] {
+            XCTAssertNil(go("facebook", fb + path), path)
+        }
+        for path in ["/", "/?sk=h_chr", "/watch/", "/reel/123", "/reels/", "/stories/1/", "/groups/feed/", "/friends/", "/someone", "/marketplaces"] {
+            XCTAssertEqual(go("facebook", fb + path), fb + "/marketplace/", path)
+        }
+    }
+
+    func testLinkedInOpensOnlyGamesAndSignIn() {
+        for path in ["/games/", "/games/queens/", "/games/zip/results/", "/login", "/uas/login", "/checkpoint/lg/login-submit"] {
+            XCTAssertNil(go("linkedin", li + path), path)
+        }
+        for path in ["/", "/feed/", "/jobs/", "/messaging/", "/in/someone/", "/notifications/", "/gamesroom"] {
+            XCTAssertEqual(go("linkedin", li + path), li + "/games/", path)
+        }
+    }
+
+    // MARK: YouTube
 
     func testShortsBecomeNormalVideos() {
         XCTAssertEqual(go("youtube", yt + "/shorts/wkLjwXkvDdE"), yt + "/watch?v=wkLjwXkvDdE")
@@ -44,10 +83,35 @@ final class RedirectTests: XCTestCase {
         XCTAssertNil(go("youtube", yt + "/results?search_query=shorts"))
     }
 
+    // MARK: Every site
+
     func testARedirectNeverLeadsToAnother() {
-        for (site, url) in [("instagram", ig + "/reels/"), ("youtube", yt + "/shorts/wkLjwXkvDdE"), ("youtube", yt + "/shorts/")] {
+        for (site, url) in [("instagram", ig + "/"), ("instagram", ig + "/reels/"), ("facebook", fb + "/"), ("linkedin", li + "/feed/"),
+                            ("youtube", yt + "/shorts/wkLjwXkvDdE"), ("youtube", yt + "/shorts/")] {
             let target = go(site, url)!
             XCTAssertNil(go(site, target, from: url), url)
+        }
+    }
+
+    func testEverySiteHasRulesAndItsStartPageSettles() {
+        for site in Site.builtIn {
+            let first = go(site.id, site.url.absoluteString) ?? site.url.absoluteString
+            XCTAssertNil(go(site.id, first), site.id)
+        }
+    }
+
+    func testNSFWAddressesAndSearchesAreBlocked() {
+        let rd = "https://www.reddit.com"
+        for path in ["/r/nsfw/", "/r/GoneWild/", "/r/RealNSFWstuff/comments/1/x/", "/search/?q=nude+photos", "/search/?q=sexy%20pics", "/r/pics/comments/1/totally_naked/"] {
+            XCTAssertEqual(go("reddit", rd + path), rd + "/", path)
+        }
+        XCTAssertEqual(go("youtube", yt + "/results?search_query=xxx"), yt + "/")
+        XCTAssertEqual(go("facebook", fb + "/marketplace/search/?query=lingerie"), fb + "/marketplace/")
+    }
+
+    func testOrdinaryWordsAreNotMistakenForNSFW() {
+        for path in ["/r/Essex/", "/r/Milford/", "/search/?q=sextant", "/r/MultipleSclerosis/comments/1/sclerotic/", "/search/?q=ford+escort", "/r/analog/"] {
+            XCTAssertNil(go("reddit", "https://www.reddit.com" + path), path)
         }
     }
 
@@ -76,6 +140,12 @@ final class NavigationPolicyTests: XCTestCase {
         XCTAssertEqual(decide("reddit", "https://notreddit.com/"), .openOutside(URL(string: "https://notreddit.com/")!))
     }
 
+    func testNSFWLinksDoNotOpenAnywhere() {
+        for url in ["https://www.pornhub.com/", "https://onlyfans.com/someone", "https://example.com/nude-gallery"] {
+            XCTAssertEqual(decide("reddit", url, from: "https://www.reddit.com/r/pics/"), .cancel, url)
+        }
+    }
+
     func testLoginPagesStayInside() {
         XCTAssertEqual(decide("youtube", "https://accounts.google.com/signin"), .allow)
         XCTAssertEqual(decide("instagram", "https://www.facebook.com/login.php?next=x"), .allow)
@@ -85,7 +155,7 @@ final class NavigationPolicyTests: XCTestCase {
     }
 
     func testRulesApplyBeforeLoading() {
-        XCTAssertEqual(decide("instagram", "https://www.instagram.com/reels/"), .load(URL(string: "https://www.instagram.com/")!))
+        XCTAssertEqual(decide("instagram", "https://www.instagram.com/reels/"), .load(URL(string: "https://www.instagram.com/?variant=following")!))
         XCTAssertEqual(decide("youtube", "https://www.youtube.com/shorts/abcdefg"), .load(URL(string: "https://www.youtube.com/watch?v=abcdefg")!))
     }
 
@@ -95,6 +165,7 @@ final class NavigationPolicyTests: XCTestCase {
 
     func testQuietfeedLinks() {
         XCTAssertEqual(Site.id(fromLink: URL(string: "quietfeed://open/instagram")!), "instagram")
+        XCTAssertEqual(Site.id(fromLink: URL(string: "quietfeed://open/linkedin")!), "linkedin")
         XCTAssertEqual(Site.id(fromLink: URL(string: "QUIETFEED://open/YouTube/")!), "youtube")
         XCTAssertNil(Site.id(fromLink: URL(string: "quietfeed://open/nope")!))
         XCTAssertNil(Site.id(fromLink: URL(string: "quietfeed://other/instagram")!))
