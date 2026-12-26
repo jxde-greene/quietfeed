@@ -26,9 +26,10 @@ jobs:
         run: |
           set -o pipefail
           ID=$(xcrun simctl list devices available | grep -m1 -E '^ +iPhone' | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl boot "$ID" &  # starts up while the app compiles
           xcodebuild test -project Quietfeed.xcodeproj -scheme Quietfeed \
             -destination "platform=iOS Simulator,id=$ID" CODE_SIGNING_ALLOWED=NO \
-            | grep -E "error:|warning: .*Sources/|Test Case|Executed|FAILED|SUCCEEDED"
+            | grep --line-buffered -E "error:|warning: .*Sources/|Test Case|Executed|FAILED|SUCCEEDED"
 
   build:
     runs-on: macos-26-intel
