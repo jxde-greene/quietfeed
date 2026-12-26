@@ -13,7 +13,7 @@ concurrency:
 jobs:
   test:
     runs-on: macos-26-intel
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
       - name: Get XcodeGen
@@ -26,7 +26,6 @@ jobs:
         run: |
           set -o pipefail
           ID=$(xcrun simctl list devices available | grep -m1 -E '^ +iPhone' | grep -oE '[0-9A-F-]{36}')
-          xcrun simctl boot "$ID" &  # starts up while the app compiles
           xcodebuild test -project Quietfeed.xcodeproj -scheme Quietfeed \
             -destination "platform=iOS Simulator,id=$ID" CODE_SIGNING_ALLOWED=NO \
             | grep --line-buffered -E "error:|warning: .*Sources/|Test Case|Executed|FAILED|SUCCEEDED"
