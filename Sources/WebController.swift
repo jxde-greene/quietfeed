@@ -12,16 +12,14 @@ final class WebController: NSObject, ObservableObject {
     @Published var loadFailed = false
 
     private let settings: AppSettings
-    private let budgets: BudgetKeeper
     private let policy: NavigationPolicy
     private var isOnScreen = false
     private var needsReload = false
     private var recentRedirects: [Date] = []
 
-    init(site: Site, settings: AppSettings, budgets: BudgetKeeper) {
+    init(site: Site, settings: AppSettings) {
         self.site = site
         self.settings = settings
-        self.budgets = budgets
         policy = NavigationPolicy(site: site)
 
         let config = WKWebViewConfiguration()
@@ -35,7 +33,6 @@ final class WebController: NSObject, ObservableObject {
         webView.allowsBackForwardNavigationGestures = true
         webView.navigationDelegate = self
         webView.uiDelegate = self
-        config.userContentController.add(WeakMessageHandler(self), contentWorld: Self.world, name: "quietfeed")
         installScripts()
 
         let refresh = UIRefreshControl()
@@ -84,7 +81,6 @@ final class WebController: NSObject, ObservableObject {
 
     func appear() {
         isOnScreen = true
-        budgets.open(site.id)
         updatePlayback()
         if needsReload { reload() }
     }
@@ -92,13 +88,12 @@ final class WebController: NSObject, ObservableObject {
     func disappear() {
         guard isOnScreen else { return }
         isOnScreen = false
-        budgets.close(site.id)
         updatePlayback()
     }
 
-    /// Silences the page when it's hidden or its budget has run out.
-    func updatePlayback() {
-        webView.setAllMediaPlaybackSuspended(!isOnScreen || budgets.isUsedUp(site.id))
+    /// Silences the page when it's hidden.
+    private func updatePlayback() {
+        webView.setAllMediaPlaybackSuspended(!isOnScreen)
     }
 
     // MARK: Loading
@@ -222,29 +217,5 @@ extension WebController: WKUIDelegate {
 
     func webViewDidClose(_ webView: WKWebView) {
         if webView === popup { popup = nil }
-    }
-}
-
-// MARK: - Messages from universal.js
-
-extension WebController: WKScriptMessageHandler {
-    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard message.webView === webView, isOnScreen,
-              let body = message.body as? [String: Any], let type = body["type"] as? String else { return }
-        switch type {
-        case "scroll": budgets.add(site.id, screens: (body["screens"] as? NSNumber)?.doubleValue ?? 0)
-        case "videos": budgets.add(site.id, videos: (body["count"] as? NSNumber)?.intValue ?? 0)
-        default: return
-        }
-        if budgets.isUsedUp(site.id) { updatePlayback() }
-    }
-}
-
-/// Web views hold their message handler forever. This lets old ones be freed.
-private final class WeakMessageHandler: NSObject, WKScriptMessageHandler {
-    private weak var target: WKScriptMessageHandler?
-    init(_ target: WKScriptMessageHandler) { self.target = target }
-    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        target?.userContentController(controller, didReceive: message)
     }
 }

@@ -3,15 +3,13 @@ import SwiftUI
 /// The objects the whole app shares.
 final class AppModel: ObservableObject {
     let settings: AppSettings
-    let budgets: BudgetKeeper
     let store: WebStore
     /// The site on screen, or nil for the Home grid.
     @Published private(set) var current: WebController?
 
     init() {
         settings = AppSettings()
-        budgets = BudgetKeeper(settings: settings)
-        store = WebStore(settings: settings, budgets: budgets)
+        store = WebStore(settings: settings)
     }
 
     func open(_ siteID: String) {
@@ -37,7 +35,7 @@ struct QuietfeedApp: App {
         WindowGroup {
             Group {
                 if let controller = model.current {
-                    SiteScreen(controller: controller, budgets: model.budgets, goHome: model.goHome)
+                    SiteScreen(controller: controller, goHome: model.goHome)
                         .id(controller.site.id)
                 } else {
                     HomeView(model: model)

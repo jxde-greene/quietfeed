@@ -3,7 +3,6 @@ import WebKit
 
 struct SiteScreen: View {
     @ObservedObject var controller: WebController
-    @ObservedObject var budgets: BudgetKeeper
     let goHome: () -> Void
 
     var body: some View {
@@ -21,12 +20,6 @@ struct SiteScreen: View {
                 if controller.loadFailed { failed }
             }
         }
-        .overlay {
-            if budgets.isUsedUp(controller.site.id) {
-                LimitView(siteName: controller.site.name, breakEnds: budgets.breakEnds(controller.site.id),
-                          goHome: goHome, breakOver: controller.appear)
-            }
-        }
         .sheet(isPresented: Binding(get: { controller.popup != nil }, set: { if !$0 { controller.popup = nil } })) {
             if let popup = controller.popup { WebViewHolder(webView: popup) }
         }
@@ -39,31 +32,6 @@ struct SiteScreen: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(.systemBackground))
-    }
-}
-
-struct LimitView: View {
-    let siteName: String
-    let breakEnds: Date
-    let goHome: () -> Void
-    let breakOver: () -> Void
-    private let clock = Timer.publish(every: 5, on: .main, in: .common).autoconnect()
-
-    var body: some View {
-        VStack(spacing: 16) {
-            Text("That's the limit").font(.largeTitle.bold())
-            Text("\(siteName) opens again at \(breakEnds.formatted(date: .omitted, time: .shortened)).")
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-            Button("Back to Home", action: goHome)
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .padding(.top, 8)
-        }
-        .padding()
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(.systemBackground).ignoresSafeArea())
-        .onReceive(clock) { now in if now >= breakEnds { breakOver() } }
     }
 }
 

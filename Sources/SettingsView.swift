@@ -17,16 +17,6 @@ struct SettingsView: View {
                         }
                     }
                 }
-                Section {
-                    Stepper(settings.scrollLimit == 0 ? "Scroll limit: off" : "Scroll limit: \(settings.scrollLimit) screens",
-                            value: $settings.scrollLimit, in: 0...100)
-                    Stepper("Swipe-video limit: \(settings.videoLimit)", value: $settings.videoLimit, in: 1...50)
-                    Stepper("Break: \(settings.breakMinutes) minutes", value: $settings.breakMinutes, in: 5...240, step: 5)
-                } header: {
-                    Text("Limits")
-                } footer: {
-                    Text("Limits apply to each site separately. They start over after a break from that site.")
-                }
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)

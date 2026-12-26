@@ -4,17 +4,15 @@ import Foundation
 final class WebStore {
     static let limit = 3
     private let settings: AppSettings
-    private let budgets: BudgetKeeper
     private(set) var recent: [WebController] = [] // newest first
 
-    init(settings: AppSettings, budgets: BudgetKeeper) {
+    init(settings: AppSettings) {
         self.settings = settings
-        self.budgets = budgets
     }
 
     func controller(for site: Site) -> WebController {
         let controller = recent.first { $0.site.id == site.id }
-            ?? WebController(site: site, settings: settings, budgets: budgets)
+            ?? WebController(site: site, settings: settings)
         recent.removeAll { $0 === controller }
         recent.insert(controller, at: 0)
         recent = Array(recent.prefix(Self.limit))
