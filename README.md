@@ -1,10 +1,34 @@
 # Quietfeed
 
-A personal iPhone app that opens Instagram, YouTube and Reddit as websites with
-the endless scrolling taken out. Messages, search, profiles and single posts stay.
+A personal iPhone app that opens a few sites with everything but the useful parts
+taken out.
 
-**This is stage 1.** TikTok, LinkedIn, ESPN, other sites, "Add site" and the
-pause screen for other apps come in later stages.
+| Site | What you get | What's blocked |
+|---|---|---|
+| Instagram | Posts from people you follow, messages, reels friends send you, profiles, posting | Reels feed, Explore and its search, stories, suggested posts |
+| Marketplace | Facebook Marketplace and chats with buyers and sellers | The rest of Facebook |
+| LinkedIn Games | The puzzle games | The rest of LinkedIn |
+| YouTube | Search, subscriptions, videos | Home feed, Shorts, related videos |
+| Reddit | Subreddits, posts, comments | Home, r/popular, r/all, ads |
+
+Every site also has a scroll limit: 12 screens, then a 30-minute break. You can
+change both in Settings.
+
+**NSFW block:** always on. It removes anything Reddit marks NSFW, and blocks pages,
+searches, posts and outside links with adult words in them. It's strict, so some
+harmless things get hidden too. It can't judge a picture or video that has no
+telling words or label, and it doesn't check comments or messages. For more
+cover, also turn on:
+
+- **iPhone:** Screen Time > Content & Privacy Restrictions > Limit Adult Websites
+  (iOS 27 may word this differently). This also covers Safari.
+- **Instagram:** the "less" setting for sensitive content
+- **YouTube:** Restricted Mode
+
+The word list is under "NSFW BLOCK" in `Sources/sites.js`.
+
+**This is stage 1.** Other sites, "Add site" and the pause screen for other apps
+come in later stages.
 
 Quietfeed never reads, records or sends your logins. You sign in on each site's
 own page, and iOS keeps you signed in, as Safari does.
@@ -83,6 +107,8 @@ Make one automation for each app. iOS may word these slightly differently.
 | When this opens | Open this |
 |---|---|
 | Instagram | `quietfeed://open/instagram` |
+| Facebook | `quietfeed://open/facebook` |
+| LinkedIn | `quietfeed://open/linkedin` |
 | YouTube | `quietfeed://open/youtube` |
 | Reddit | `quietfeed://open/reddit` |
 
@@ -115,7 +141,7 @@ and video limits are in `Sources/universal.js` and keep working even if
 3. In `sites.js`, find the site and add the name:
    - `homeCSS` hides it on the home feed only
    - `always` hides it on every page
-   - `on` hides it on certain pages
+   - `only` lists the pages a site may open; everything else is blocked
    - `route` blocks or changes an address
 4. On GitHub you can edit the file with the pencil button. Commit it, wait for the
    green check mark, then download and install the new `.ipa`.
