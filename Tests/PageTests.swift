@@ -78,25 +78,52 @@ final class PageTests: XCTestCase, WKNavigationDelegate {
         XCTAssertEqual(requested, ["https://www.instagram.com/?variant=following"])
     }
 
-    func testSharedReelIgnoresSwipesButPanelsStillScroll() {
-        open("""
-        <video style='position:fixed;top:0;left:0;width:390px;height:100vh'></video>
-        <div id=over style='position:fixed;top:0;left:0;width:390px;height:100px'></div>
-        <div id=panel style='position:fixed;bottom:0;width:390px;height:200px;overflow:auto'>\(tall)</div>
-        """, at: "https://www.instagram.com/reel/DhNspMByB-v/", site: "instagram")
+    /// Drags a finger over `element` and returns how many moves the page saw (0 or 2).
+    private func movesSeen(on element: String) -> Int? {
         js("""
-        window.seen = 0;
-        ['pointermove', 'touchmove'].forEach(function (t) { document.addEventListener(t, function () { window.seen++ }) });
-        function drag(el) {
+        (function () {
+          var seen = 0, count = function () { seen++ };
+          ['pointermove', 'touchmove'].forEach(function (t) { document.addEventListener(t, count) });
           ['pointerdown', 'touchstart', 'pointermove', 'touchmove', 'pointerup', 'touchend'].forEach(function (t) {
-            el.dispatchEvent(new Event(t, { bubbles: true, cancelable: true }));
+            document.querySelector('\(element)').dispatchEvent(new Event(t, { bubbles: true, cancelable: true }));
           });
-        }
-        drag(over); true
-        """)
-        XCTAssertEqual(js("window.seen") as? Int, 0)
-        js("drag(panel.firstChild); true")
-        XCTAssertEqual(js("window.seen") as? Int, 2)
+          ['pointermove', 'touchmove'].forEach(function (t) { document.removeEventListener(t, count) });
+          return seen;
+        })()
+        """) as? Int
+    }
+
+    /// Like Instagram's player: videos stacked in one box, with comments on top.
+    private var player: String {
+        let video = "<video style='display:block;width:390px;height:800px'></video>"
+        return """
+        <div id=player style='position:fixed;top:0;left:0;width:390px;height:800px;overflow-y:scroll'>\(video)\(video)\(video)</div>
+        <div id=comments style='position:fixed;bottom:0;width:390px;height:200px;overflow:auto'>\(tall)</div>
+        """
+    }
+
+    func testSharedReelIgnoresSwipesButCommentsStillScroll() {
+        open(player, at: "https://www.instagram.com/reel/DhNspMByB-v/", site: "instagram")
+        XCTAssertEqual(movesSeen(on: "#player video"), 0)
+        XCTAssertEqual(movesSeen(on: "#comments div"), 2)
+    }
+
+    func testReelOpenedInsideAChatIgnoresSwipes() {
+        open("<div id=chat style='height:800px;overflow:auto'>\(tall)</div>\(player)",
+             at: "https://www.instagram.com/direct/t/123/", site: "instagram")
+        pause(0.5)
+        XCTAssertEqual(movesSeen(on: "#player video"), 0)
+        XCTAssertEqual(js("getComputedStyle(player).overflowY") as? String, "hidden")
+        XCTAssertEqual(movesSeen(on: "#comments div"), 2)
+        js("player.remove(); true")
+        pause(0.5)
+        XCTAssertEqual(movesSeen(on: "#chat div"), 2, "the chat scrolls again once the reel is closed")
+    }
+
+    func testChatWithASmallVideoPreviewStillScrolls() {
+        open("<div id=chat style='height:800px;overflow:auto'><video style='width:200px;height:600px'></video>\(tall)</div>",
+             at: "https://www.instagram.com/direct/t/123/", site: "instagram")
+        XCTAssertEqual(movesSeen(on: "#chat video"), 2)
     }
 
     func testTappingAShortOpensANormalVideo() {
