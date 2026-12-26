@@ -80,10 +80,10 @@
     var now = Date.now();
     if (now - Math.max(lastInput, lastActiveScroll) > MOMENTUM_GAP_MS) return;
     lastActiveScroll = now;
-    scrolled = true;
     settleSoon();
 
     var moved = (top - before) / window.innerHeight;
+    swipeMoved += Math.abs(moved);
     if (moved > 0) gestureDown = true;
     if (moved <= 0 || moved > 3) return; // up, or a layout jump
     if (isTextBox(el) || isMessagesPage(location.hostname, location.pathname)) return;
@@ -105,7 +105,7 @@
   var currentKey = null;
   var gestureDown = false;
   var touchY = null;
-  var scrolled = false;     // did this swipe scroll anything?
+  var swipeMoved = 0;       // how far this swipe scrolled, in screens
   var inVideoFeed = false;  // was a full-screen video showing when it began?
   var startPath = '';
   var settleTimer = 0;
@@ -142,7 +142,8 @@
       arrived = countVideo(currentKey) + countVideo(key);
     }
     // Some feeds slide videos without scrolling. There, a new address means a new video.
-    var slid = !arrived && gestureDown && !scrolled && inVideoFeed && location.pathname !== startPath;
+    // The page itself may still bounce a little, so ignore small movements.
+    var slid = !arrived && gestureDown && swipeMoved < 0.1 && inVideoFeed && location.pathname !== startPath;
     if (slid) arrived = countVideo('page|' + startPath) + countVideo('page|' + location.pathname);
     if (arrived) send({ type: 'videos', count: arrived });
     // Full-screen photos in a video feed still count as distance.
@@ -176,7 +177,7 @@
     var touch = event.touches && event.touches[0];
     if (event.type === 'touchstart') {
       touchY = touch ? touch.clientY : null;
-      scrolled = false;
+      swipeMoved = 0;
       // Once a feed has slid, stay in it: the next video may not exist yet.
       inVideoFeed = !!fullScreenVideo() || (inVideoFeed && location.pathname === startPath);
       startPath = location.pathname;
