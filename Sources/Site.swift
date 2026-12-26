@@ -17,10 +17,6 @@ struct Site: Identifiable, Hashable {
              domains: ["facebook.com"], symbol: "tag", hasHomeFeed: false),
         Site(id: "linkedin", name: "LinkedIn Games", url: URL(string: "https://www.linkedin.com/games/")!,
              domains: ["linkedin.com"], symbol: "puzzlepiece", hasHomeFeed: false),
-        Site(id: "youtube", name: "YouTube", url: URL(string: "https://m.youtube.com/")!,
-             domains: ["youtube.com", "youtu.be"], symbol: "play.rectangle"),
-        Site(id: "reddit", name: "Reddit", url: URL(string: "https://www.reddit.com/")!,
-             domains: ["reddit.com", "redd.it"], symbol: "bubble.left.and.bubble.right"),
     ]
 
     /// Reads `quietfeed://open/<site-id>`. Returns nil for anything else.

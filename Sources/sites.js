@@ -92,6 +92,9 @@ var QFSites = (function () {
     items: 'article'
   };
 
+  // YouTube and Reddit aren't in the app right now. Their rules only take effect
+  // if you add the sites back to Sources/Site.swift.
+
   // ===== YOUTUBE =====
   SITES.youtube = {
     items: 'ytm-video-with-context-renderer, ytm-compact-video-renderer, ytm-channel-featured-video-renderer',
